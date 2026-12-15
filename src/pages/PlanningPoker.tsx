@@ -1,44 +1,50 @@
-import React from "react";
-import { useLocation } from "react-router-dom";
-import { useWebSocket } from "../hooks/useWebSocket";
-import { AverageDisplay } from "../components/AverageDisplay";
-import { ActiveUsers } from "../components/ActiveUsers";
-import { NumberSelection } from "../components/NumberSelection";
-import { SelectionsTable } from "../components/SelectionsTable";
-import { Users } from "lucide-react";
-import { Navbar } from "../components/Navbar";
+import { Navigate, useLocation } from 'react-router-dom'
+import { useWebSocket } from '../hooks/useWebSocket'
+import { AverageDisplay } from '../components/AverageDisplay'
+import { NumberSelection } from '../components/NumberSelection'
+import { SelectionsTable } from '../components/SelectionsTable'
+import { Navbar } from '../components/Navbar'
+import { normalizeName } from '../protocol'
 
-export const PlanningPoker: React.FC = () => {
-    const location = useLocation();
-    const username = location.state?.username || "Anonymous";
+function Table({ username }: { username: string }) {
+  const { status, selections, activeUsers, select, clear } = useWebSocket(username)
+  if (status === 'duplicate' || status === 'rejected') {
+    return <Navigate replace to="/" state={{ error: status, username }} />
+  }
 
-    const { selections, activeUsers, sendMessage } = useWebSocket(username);
+  return (
+    <>
+      <Navbar status={status} />
+      <main className="container-pon py-8 sm:py-14">
+        <NumberSelection
+          value={selections.find((selection) => selection.username === username)?.value}
+          disabled={status !== 'connected'}
+          onSelect={select}
+        />
+        {status === 'connected' ? (
+          <div className="results">
+            <AverageDisplay selections={selections} />
+            <SelectionsTable
+              username={username}
+              activeUsers={activeUsers}
+              selections={selections}
+              onClear={clear}
+            />
+          </div>
+        ) : (
+          <p className="mt-8 text-muted">
+            {status === 'connecting'
+              ? 'Joining the table…'
+              : 'Connection lost. Voting will resume when you reconnect.'}
+          </p>
+        )}
+      </main>
+    </>
+  )
+}
 
-    const calculateAverage = () => {
-        if (selections.length === 0) return null;
-        return selections.reduce((sum, { value }) => sum + value, 0) / selections.length;
-    };
-
-    return (
-        <div className="h-screen flex flex-col">
-            <Navbar />
-            <div className="flex flex-1">
-                <main className="flex-1 flex flex-col items-center justify-center p-6">
-                    <div className="grid grid-cols-3 gap-8">
-                        <NumberSelection onSelect={(value) => sendMessage({ type: "select-number", data: { username, value } })} />
-                        <SelectionsTable selections={selections} onClear={() => sendMessage({ type: "clear-selections" })} />
-                        <AverageDisplay average={calculateAverage()} />
-                    </div>
-                </main>
-                <aside className="w-64 bg-gray-600 text-white p-4 shadow-lg flex flex-col">
-                    <h2 className="text-2xl font-bold mb-4 flex items-center">
-                        <Users className="mr-2" />Active Users
-                    </h2>
-                    <ActiveUsers activeUsers={activeUsers} />
-                </aside>
-            </div>
-        </div>
-    );
-};
-
-export default PlanningPoker;
+export default function PlanningPoker() {
+  const { state } = useLocation()
+  const username = normalizeName(state?.username)
+  return username ? <Table key={username} username={username} /> : <Navigate replace to="/" />
+}
